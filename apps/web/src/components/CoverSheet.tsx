@@ -32,7 +32,6 @@ export function CoverSheet({ open, book, onClose }: CoverSheetProps) {
   });
   const busy = upload.isPending || remove.isPending;
 
-  const pick = (ref: React.RefObject<HTMLInputElement | null>) => () => ref.current?.click();
   const onFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -53,11 +52,16 @@ export function CoverSheet({ open, book, onClose }: CoverSheetProps) {
             type="button"
             className="button button--primary"
             disabled={busy}
-            onClick={pick(cameraRef)}
+            onClick={() => cameraRef.current?.click()}
           >
             <CameraIcon /> {t('books.cover.takePhoto')}
           </button>
-          <button type="button" className="button" disabled={busy} onClick={pick(fileRef)}>
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+          >
             <ImageIcon /> {t('books.cover.choosePhoto')}
           </button>
           {book.coverOverride ? (

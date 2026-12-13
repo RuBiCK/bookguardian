@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sheet } from './Sheet';
 import { ShelfPicker } from './ShelfPicker';
+import { useResetOn } from '../lib/use-reset-on';
 
 interface ConfirmSheetProps {
   open: boolean;
@@ -32,9 +33,9 @@ export function ConfirmSheet({
 }: ConfirmSheetProps) {
   const { t } = useTranslation();
   const [target, setTarget] = useState('');
-  useEffect(() => {
+  useResetOn([open], () => {
     if (open) setTarget('');
-  }, [open]);
+  });
 
   const needsTarget = Boolean(moveBooks && moveBooks.count > 0);
   const canConfirm = !blockedReason && (!needsTarget || target !== '');

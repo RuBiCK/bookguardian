@@ -20,6 +20,7 @@ import {
 import { parseIsbn } from '../../lib/format';
 import { recognizeText, type OcrPhase } from '../../lib/ocr';
 import { interpretOcr } from '../../lib/ocr-query';
+import { useResetOn } from '../../lib/use-reset-on';
 
 export const Route = createFileRoute('/_app/scan')({
   component: ScanScreen,
@@ -112,17 +113,18 @@ function ScanScreen() {
 
   // Live camera scanning while the ISBN mode is idle and nothing is open on top.
   const scanning = mode === 'isbn' && stage.kind === 'idle';
+  useResetOn([scanning, cameraAttempt], () => {
+    if (!scanning) return;
+    setCamera(
+      hasCameraSupport() ? { status: 'starting' } : { status: 'error', reason: 'unavailable' },
+    );
+  });
   useEffect(() => {
     if (!scanning) return;
     const video = videoRef.current;
-    if (!video) return;
-    if (!hasCameraSupport()) {
-      setCamera({ status: 'error', reason: 'unavailable' });
-      return;
-    }
+    if (!video || !hasCameraSupport()) return;
     let scanner: BarcodeScanner | undefined;
     let cancelled = false;
-    setCamera({ status: 'starting' });
     startIsbnScanner(video, (isbn13) => {
       if (cancelled) return;
       scanner?.stop();
@@ -247,14 +249,14 @@ function ScanScreen() {
     }
   };
 
-  const pickFile = (ref: React.RefObject<HTMLInputElement | null>) => () => ref.current?.click();
-  const fileChange =
-    (handler: (file: File | undefined) => Promise<void>) =>
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      event.target.value = ''; // allow re-picking the same photo
-      void handler(file);
-    };
+  const handleFile = (
+    event: React.ChangeEvent<HTMLInputElement>,
+    handler: (file: File | undefined) => Promise<void>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // allow re-picking the same photo
+    void handler(file);
+  };
 
   const cameraText = () => {
     if (stage.kind === 'lookup') return t('scan.lookingUp', { isbn: stage.isbn13 });
@@ -344,7 +346,7 @@ function ScanScreen() {
               type="button"
               className="button"
               disabled={busy}
-              onClick={pickFile(isbnFileRef)}
+              onClick={() => isbnFileRef.current?.click()}
             >
               <ImageIcon /> {t('scan.pickPhoto')}
             </button>
@@ -356,7 +358,7 @@ function ScanScreen() {
             className="visually-hidden"
             tabIndex={-1}
             data-testid="isbn-photo"
-            onChange={fileChange(onIsbnPhoto)}
+            onChange={(event) => handleFile(event, onIsbnPhoto)}
           />
 
           <form className="form scan__manual" onSubmit={submitManual} noValidate>
@@ -399,7 +401,7 @@ function ScanScreen() {
               type="button"
               className="button button--primary"
               disabled={busy}
-              onClick={pickFile(coverCameraRef)}
+              onClick={() => coverCameraRef.current?.click()}
             >
               <CameraIcon /> {t('scan.takePhoto')}
             </button>
@@ -407,7 +409,7 @@ function ScanScreen() {
               type="button"
               className="button"
               disabled={busy}
-              onClick={pickFile(coverFileRef)}
+              onClick={() => coverFileRef.current?.click()}
             >
               <ImageIcon /> {t('scan.pickPhoto')}
             </button>
@@ -420,7 +422,7 @@ function ScanScreen() {
             className="visually-hidden"
             tabIndex={-1}
             data-testid="cover-camera"
-            onChange={fileChange(onCoverPhoto)}
+            onChange={(event) => handleFile(event, onCoverPhoto)}
           />
           <input
             ref={coverFileRef}
@@ -429,7 +431,7 @@ function ScanScreen() {
             className="visually-hidden"
             tabIndex={-1}
             data-testid="cover-photo"
-            onChange={fileChange(onCoverPhoto)}
+            onChange={(event) => handleFile(event, onCoverPhoto)}
           />
 
           {stage.kind === 'ocr' || stage.kind === 'searching' || stage.kind === 'lookup' ? (

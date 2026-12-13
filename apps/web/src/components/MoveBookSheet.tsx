@@ -1,11 +1,12 @@
 import type { Book } from '@bookguardian/shared';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMoveBook } from '../api/inventory';
 import { useShelfLabel } from '../api/shelf-label';
 import { showToast } from '../lib/toast';
 import { Sheet } from './Sheet';
 import { ShelfPicker } from './ShelfPicker';
+import { useResetOn } from '../lib/use-reset-on';
 
 interface MoveBookSheetProps {
   open: boolean;
@@ -20,9 +21,9 @@ export function MoveBookSheet({ open, book, onClose }: MoveBookSheetProps) {
   const targetLabel = useShelfLabel(target);
   const moveBook = useMoveBook({ onError: () => showToast(t('errors.saveFailed'), 'error') });
 
-  useEffect(() => {
+  useResetOn([open, book.shelfId], () => {
     if (open) setTarget(book.shelfId);
-  }, [open, book.shelfId]);
+  });
 
   return (
     <Sheet

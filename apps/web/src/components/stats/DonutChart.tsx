@@ -31,13 +31,13 @@ export function DonutChart({ segments, total, totalLabel }: DonutChartProps) {
   const navigate = useNavigate();
   const shown = segments.filter((s) => s.count > 0);
   const gap = shown.length > 1 ? GAP : 0;
+  const arcs: { segment: (typeof shown)[number]; length: number; start: number }[] = [];
   let offset = 0;
-  const arcs = shown.map((segment) => {
+  for (const segment of shown) {
     const length = (segment.count / total) * CIRCUMFERENCE;
-    const arc = { segment, length: Math.max(0, length - gap), start: offset + gap / 2 };
+    arcs.push({ segment, length: Math.max(0, length - gap), start: offset + gap / 2 });
     offset += length;
-    return arc;
-  });
+  }
 
   return (
     <div className="donut" data-testid="donut">

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, lazy, Suspense, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '../../api/auth';
 import { useCreateLibrary, useLibraries } from '../../api/inventory';
@@ -15,6 +15,7 @@ import { SearchBar } from '../../components/SearchBar';
 import { CardListSkeleton } from '../../components/Skeleton';
 import { Splash } from '../../components/Splash';
 import { clearAddBookRequest, openTour, useAddBookRequest } from '../../lib/intents';
+import { useResetOn } from '../../lib/use-reset-on';
 import { showToast } from '../../lib/toast';
 
 // Its own chunk: the signed-in app never downloads the landing page.
@@ -54,10 +55,11 @@ function LibraryScreen() {
   // The onboarding tour's closing CTA lands here: it navigates to this tab
   // and asks for the add sheet, which is this screen's own state.
   const addBookAsked = useAddBookRequest();
+  useResetOn([addBookAsked], () => {
+    if (addBookAsked > 0) setAdding(true);
+  });
   useEffect(() => {
-    if (addBookAsked === 0) return;
-    clearAddBookRequest();
-    setAdding(true);
+    if (addBookAsked > 0) clearAddBookRequest();
   }, [addBookAsked]);
 
   return (

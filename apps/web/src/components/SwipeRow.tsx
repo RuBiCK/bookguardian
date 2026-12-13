@@ -1,11 +1,6 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from 'react';
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { haptic } from '../lib/motion';
+import { useResetOn } from '../lib/use-reset-on';
 
 export interface SwipeAction {
   key: string;
@@ -66,9 +61,7 @@ export function SwipeRow({
   const swiped = useRef(false);
 
   // Follow the parent: another row opening closes this one.
-  useEffect(() => {
-    setOffset(open ? -trayWidth : 0);
-  }, [open, trayWidth]);
+  useResetOn([open, trayWidth], () => setOffset(open ? -trayWidth : 0));
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button || event.pointerType === 'mouse') return; // finger / pen only
