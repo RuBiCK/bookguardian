@@ -51,7 +51,7 @@ deployment, hence the decision.
 ### Google via OpenID Connect, authorization code + PKCE, handled by the API
 
 The SPA links to `GET /api/auth/google`; the API builds the authorization
-URL (`arctic`), keeps `state`, the PKCE verifier and a `nonce` in a signed,
+URL, keeps `state`, the PKCE verifier and a `nonce` in a signed,
 10-minute, `httpOnly` cookie scoped to `/api/auth`, and on the callback
 exchanges the code and verifies the `id_token` with `jose` against Google's
 JWKS (signature, `iss`, `aud`, `exp`, `nonce`). Discovery and keys are cached

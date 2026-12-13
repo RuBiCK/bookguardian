@@ -1,22 +1,28 @@
 /**
  * OpenID Connect client for Google: authorization code + PKCE, handled by the
- * server. `arctic` builds the authorization URL and exchanges the code;
- * `jose` verifies the `id_token` against Google's JWKS. The discovery
- * document and the key set are cached in memory.
+ * server. This module builds the authorization URL (PKCE S256) and exchanges
+ * the code over plain `fetch`; `jose` verifies the `id_token` against Google's
+ * JWKS. The discovery document and the key set are cached in memory.
  */
-import {
-  ArcticFetchError,
-  CodeChallengeMethod,
-  OAuth2Client,
-  OAuth2RequestError,
-  UnexpectedErrorResponseBodyError,
-  UnexpectedResponseError,
-} from 'arctic';
+import { createHash, randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, customFetch, errors as joseErrors, jwtVerify } from 'jose';
 import { z } from 'zod';
 
 export const GOOGLE_ISSUER = 'https://accounts.google.com';
 export const OIDC_SCOPES = ['openid', 'email', 'profile'];
+
+/** 256 random bits, base64url: valid as an OAuth `state`, a `nonce` or a PKCE verifier. */
+function randomToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+export const generateState = randomToken;
+export const generateCodeVerifier = randomToken;
+
+function codeChallengeS256(codeVerifier: string): string {
+  return createHash('sha256').update(codeVerifier).digest('base64url');
+}
+
+const tokenResponseSchema = z.object({ id_token: z.string().min(1) });
 
 export interface OidcClaims {
   /** `sub`: the provider's stable id for this account. */
@@ -67,7 +73,7 @@ export interface GoogleOidcOptions {
   redirectUri: string;
   /** Override for tests pointing at a stub (the discovery URL is derived from it). */
   issuer?: string;
-  /** Used for discovery and the JWKS; the token exchange goes through `arctic` (global fetch). */
+  /** Used for discovery and the JWKS; the token exchange uses it too. */
   fetch?: FetchLike;
   /** How long the discovery document is reused. */
   discoveryTtlMs?: number;
@@ -98,7 +104,7 @@ export function createGoogleOidcClient(options: GoogleOidcOptions): OidcClient {
   const fetchImpl: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const ttlMs = options.discoveryTtlMs ?? 24 * HOUR_MS;
   const now = options.now ?? (() => new Date());
-  const client = new OAuth2Client(options.clientId, options.clientSecret, options.redirectUri);
+  const basicAuth = `Basic ${Buffer.from(`${options.clientId}:${options.clientSecret}`).toString('base64')}`;
 
   let cached:
     { discovery: Discovery; jwks: ReturnType<typeof createRemoteJWKSet>; at: number } | undefined;
@@ -120,42 +126,61 @@ export function createGoogleOidcClient(options: GoogleOidcOptions): OidcClient {
   return {
     async createAuthorizationUrl({ state, codeVerifier, nonce }) {
       const { discovery } = await discover();
-      const url = client.createAuthorizationURLWithPKCE(
-        discovery.authorization_endpoint,
-        state,
-        CodeChallengeMethod.S256,
-        codeVerifier,
-        OIDC_SCOPES,
-      );
+      const url = new URL(discovery.authorization_endpoint);
+      url.searchParams.set('response_type', 'code');
+      url.searchParams.set('client_id', options.clientId);
+      url.searchParams.set('redirect_uri', options.redirectUri);
+      url.searchParams.set('state', state);
+      url.searchParams.set('scope', OIDC_SCOPES.join(' '));
+      url.searchParams.set('code_challenge_method', 'S256');
+      url.searchParams.set('code_challenge', codeChallengeS256(codeVerifier));
       url.searchParams.set('nonce', nonce);
       return url;
     },
 
     async exchangeCode({ code, codeVerifier, nonce }) {
       const { discovery, jwks } = await discover();
-      let idToken: string;
+      let res: Response;
       try {
-        const tokens = await client.validateAuthorizationCode(
-          discovery.token_endpoint,
-          code,
-          codeVerifier,
+        res = await fetchImpl(
+          new Request(discovery.token_endpoint, {
+            method: 'POST',
+            headers: {
+              authorization: basicAuth,
+              'content-type': 'application/x-www-form-urlencoded',
+              accept: 'application/json',
+            },
+            body: new URLSearchParams({
+              grant_type: 'authorization_code',
+              code,
+              redirect_uri: options.redirectUri,
+              code_verifier: codeVerifier,
+            }),
+          }),
         );
-        idToken = tokens.idToken();
       } catch (error) {
-        if (error instanceof ArcticFetchError) {
-          throw new OidcError(503, 'Could not reach the identity provider', { cause: error });
-        }
-        if (
-          error instanceof OAuth2RequestError ||
-          error instanceof UnexpectedResponseError ||
-          error instanceof UnexpectedErrorResponseBodyError
-        ) {
-          throw new OidcError(400, `Authorization code exchange failed: ${error.message}`, {
-            cause: error,
-          });
-        }
-        throw new OidcError(400, 'The identity provider returned no id_token', { cause: error });
+        throw new OidcError(503, 'Could not reach the identity provider', { cause: error });
       }
+
+      let body: unknown;
+      try {
+        body = await res.json();
+      } catch (error) {
+        throw new OidcError(res.status >= 500 ? 503 : 400, 'Unexpected token response', {
+          cause: error,
+        });
+      }
+      if (!res.ok) {
+        const reason = z.object({ error: z.string() }).safeParse(body);
+        if (res.status >= 500) throw new OidcError(503, 'The identity provider failed');
+        throw new OidcError(
+          400,
+          `Authorization code exchange failed: ${reason.success ? reason.data.error : res.status}`,
+        );
+      }
+      const tokens = tokenResponseSchema.safeParse(body);
+      if (!tokens.success) throw new OidcError(400, 'The identity provider returned no id_token');
+      const idToken = tokens.data.id_token;
 
       let payload: unknown;
       try {

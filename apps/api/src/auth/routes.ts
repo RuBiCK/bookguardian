@@ -3,7 +3,6 @@
  * introspection and sign-out. Mounted before `authMiddleware`, so these are
  * the only `/api` routes besides `/api/health` that work without a session.
  */
-import { generateCodeVerifier, generateState } from 'arctic';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, getSignedCookie, setCookie, setSignedCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -26,7 +25,7 @@ import {
   type ProviderProfile,
   type ResolveAccountOptions,
 } from './account';
-import { OidcError, type OidcClient } from './oidc';
+import { generateCodeVerifier, generateState, OidcError, type OidcClient } from './oidc';
 import { SESSION_COOKIE, sessionCookieOptions, type SessionService } from './session';
 
 /** Signed, short-lived cookie carrying the state of an in-flight authorization. */
