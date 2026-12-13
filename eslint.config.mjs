@@ -73,11 +73,7 @@ export default tseslint.config(
       i18next,
     },
     rules: {
-      // eslint-plugin-react-hooks 7 bundles React Compiler rules (refs,
-      // set-state-in-effect, immutability, ...) that flag existing code.
-      // Keep the classic pair until those are adopted deliberately.
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
+      ...reactHooks.configs['recommended-latest'].rules,
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true, allowExportNames: ['Route'] },

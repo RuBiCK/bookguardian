@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sheet } from './Sheet';
+import { useResetOn } from '../lib/use-reset-on';
 
 interface DeleteAccountSheetProps {
   open: boolean;
@@ -31,12 +32,12 @@ export function DeleteAccountSheet({
   const [step, setStep] = useState<1 | 2>(1);
   const [typed, setTyped] = useState('');
 
-  useEffect(() => {
+  useResetOn([open], () => {
     if (open) {
       setStep(1);
       setTyped('');
     }
-  }, [open]);
+  });
 
   const matches = sameEmail(typed, email);
   const showMismatch = typed.trim().length > 0 && !matches;

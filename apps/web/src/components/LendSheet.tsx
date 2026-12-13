@@ -1,5 +1,5 @@
 import { localDate, type Book } from '@bookguardian/shared';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBorrowers, useLendBook } from '../api/lending';
 import { ApiClientError } from '../api/client';
@@ -7,6 +7,7 @@ import { emptyToNull } from '../lib/format';
 import { suggestBorrowers } from '../lib/lending';
 import { showToast } from '../lib/toast';
 import { Sheet } from './Sheet';
+import { useResetOn } from '../lib/use-reset-on';
 
 interface LendSheetProps {
   open: boolean;
@@ -28,13 +29,13 @@ export function LendSheet({ open, book, onClose }: LendSheetProps) {
   const [dueAt, setDueAt] = useState('');
   const [touched, setTouched] = useState(false);
 
-  useEffect(() => {
+  useResetOn([open], () => {
     if (!open) return;
     setName('');
     setContact('');
     setDueAt('');
     setTouched(false);
-  }, [open]);
+  });
 
   const lend = useLendBook({
     onError: (error) =>

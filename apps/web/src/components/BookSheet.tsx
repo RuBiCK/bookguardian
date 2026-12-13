@@ -28,6 +28,7 @@ import { SearchResultsSheet, type SearchState } from './SearchResultsSheet';
 import { Sheet } from './Sheet';
 import { useShelfLabel } from '../api/shelf-label';
 import { ShelfPicker } from './ShelfPicker';
+import { useResetOn } from '../lib/use-reset-on';
 
 /** Chips show the online value in one line; the field itself holds the whole thing. */
 const CHIP_MAX = 48;
@@ -89,7 +90,7 @@ export function BookSheet({
   }, []);
 
   // Reset the form each time the sheet opens.
-  useEffect(() => {
+  useResetOn([open, book, draft, initialShelfId], () => {
     if (!open) return;
     setValues(book ? bookToForm(book) : draft ? draftToForm(draft) : EMPTY_BOOK_FORM);
     setErrors({});
@@ -99,15 +100,18 @@ export function BookSheet({
     setSearch({ status: 'idle' });
     setPicked(null);
     setSuggestions({});
+  });
+  useEffect(() => {
+    if (!open) return;
     return cancelSearch; // leaving the sheet drops a search still running
   }, [open, book, draft, initialShelfId, cancelSearch]);
 
   // Fall back to the server's "most recently used" shelf once it is known —
   // only when nothing pre-selected one, so this never races the reset above.
   const preselected = book?.shelfId ?? initialShelfId;
-  useEffect(() => {
+  useResetOn([open, shelfId, preselected, defaults.data], () => {
     if (open && !shelfId && !preselected && defaults.data) setShelfId(defaults.data.shelfId);
-  }, [open, shelfId, preselected, defaults.data]);
+  });
 
   const failed = useCallback(() => showToast(t('errors.saveFailed'), 'error'), [t]);
   // The sheet closes (and its props reset) before the server answers, so

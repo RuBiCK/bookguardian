@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sheet } from './Sheet';
+import { useResetOn } from '../lib/use-reset-on';
 
 export interface NameSheetValues {
   name: string;
@@ -35,11 +36,11 @@ export function NameSheet({
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
 
-  useEffect(() => {
+  useResetOn([open, initial?.name, initial?.location], () => {
     if (!open) return;
     setName(initial?.name ?? '');
     setLocation(initial?.location ?? '');
-  }, [open, initial?.name, initial?.location]);
+  });
 
   const valid = name.trim().length > 0;
 
