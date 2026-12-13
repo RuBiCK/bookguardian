@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthMeResponse, LibraryListResponse } from '@bookguardian/shared';
 import {
   createGoogleOidcClient,
@@ -32,6 +32,9 @@ interface AuthTestOptions {
   now?: () => Date;
 }
 
+/** Lets a test take the token endpoint down while discovery and the JWKS keep answering. */
+let tokenEndpointDown = false;
+
 async function createAuthApp(google: FakeGoogle, options: AuthTestOptions = {}) {
   const baseUrl = options.baseUrl ?? BASE_URL;
   const oidc = createGoogleOidcClient({
@@ -39,7 +42,13 @@ async function createAuthApp(google: FakeGoogle, options: AuthTestOptions = {}) 
     clientSecret: CLIENT_SECRET,
     redirectUri: `${baseUrl}/api/auth/google/callback`,
     issuer: google.issuer,
-    fetch: google.fetch,
+    fetch: (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (tokenEndpointDown && url.endsWith('/token')) {
+        return Promise.reject(new Error('ECONNREFUSED'));
+      }
+      return google.fetch(input, init);
+    },
     now: options.now,
   });
   return createTestApp({
@@ -109,11 +118,6 @@ describe('Google sign-in', () => {
       clientSecret: CLIENT_SECRET,
       redirectUri: REDIRECT_URI,
     });
-    // `arctic` exchanges the code through the global fetch.
-    vi.stubGlobal('fetch', google.fetch);
-  });
-  afterAll(() => {
-    vi.unstubAllGlobals();
   });
   beforeEach(async () => {
     google.tamper = {};
@@ -203,14 +207,12 @@ describe('Google sign-in', () => {
       redirectUri: 'https://books.example.com/api/auth/google/callback',
     });
     const secureApp = await createAuthApp(httpsGoogle, { baseUrl: 'https://books.example.com' });
-    vi.stubGlobal('fetch', httpsGoogle.fetch);
     try {
       const { oauthAttrs } = await startSignIn(secureApp, httpsGoogle);
       expect(oauthAttrs.secure).toBe(true);
       const { cookies } = await signIn(secureApp, httpsGoogle);
       expect(cookies[SESSION_COOKIE]!.attrs.secure).toBe(true);
     } finally {
-      vi.stubGlobal('fetch', google.fetch);
       await secureApp.cleanup();
     }
   });
@@ -363,7 +365,7 @@ describe('Google sign-in', () => {
 
     // Token endpoint down after a successful redirect.
     const { code, state, oauthCookie } = await startSignIn(t, google);
-    vi.stubGlobal('fetch', () => Promise.reject(new Error('ECONNREFUSED')));
+    tokenEndpointDown = true;
     try {
       const res = await json<ErrorBody>(
         t.app,
@@ -375,7 +377,7 @@ describe('Google sign-in', () => {
       expect(res.status).toBe(503);
       expect(res.body.error.code).toBe('oauth_error');
     } finally {
-      vi.stubGlobal('fetch', google.fetch);
+      tokenEndpointDown = false;
     }
   });
 
