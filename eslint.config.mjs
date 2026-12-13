@@ -73,7 +73,11 @@ export default tseslint.config(
       i18next,
     },
     rules: {
-      ...reactHooks.configs['recommended-latest'].rules,
+      // eslint-plugin-react-hooks 7 bundles React Compiler rules (refs,
+      // set-state-in-effect, immutability, ...) that flag existing code.
+      // Keep the classic pair until those are adopted deliberately.
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true, allowExportNames: ['Route'] },
@@ -109,6 +113,8 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: {
       'i18next/no-literal-string': 'off',
+      // Playwright fixtures take a `use` callback that is not a React hook.
+      'react-hooks/rules-of-hooks': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
     },
